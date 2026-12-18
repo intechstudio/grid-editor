@@ -127,6 +127,10 @@ export async function loadConfigsFromDirectory(configPath, rootDirectory) {
           let obj = JSON.parse(data);
           if (obj.configType) {
             obj.fileName = file;
+            // The file's own modified time, in milliseconds since the epoch.
+            // Profile Cloud compares it with the cloud copy's time to decide
+            // whether to upload the file.
+            obj.fileModifiedAt = (await fs.promises.stat(filepath)).mtimeMs;
 
             //TODO: remove around 2024 summer, temporary map from localId to id
             if (!obj.id && obj.localId) {
@@ -153,6 +157,22 @@ export async function loadConfigsFromDirectory(configPath, rootDirectory) {
 
 export async function saveConfig(configPath, rootDirectory, config) {
   const dir = `${configPath}/${rootDirectory}`;
+
+  // Profile Cloud passes setFileModifiedAt only when it writes the cloud
+  // version of a config: the file then gets the cloud copy's time, so it does
+  // not look newer than its cloud copy and is not uploaded straight back.
+  // fileModifiedAt is the time the local list reported; a config sent back
+  // with it is an ordinary edit and gets the time of this write. Neither is
+  // part of the config, so neither goes into the file.
+  const fileTime = config.setFileModifiedAt;
+  delete config.setFileModifiedAt;
+  delete config.fileModifiedAt;
+  if (
+    fileTime !== undefined &&
+    (typeof fileTime !== "number" || !Number.isFinite(fileTime))
+  ) {
+    throw new Error(`setFileModifiedAt is not a time: ${String(fileTime)}`);
+  }
 
   if (!fs.existsSync(dir)) await fs.promises.mkdir(dir, { recursive: true });
 
@@ -188,13 +208,38 @@ export async function saveConfig(configPath, rootDirectory, config) {
       // existed for an instant.
       await fs.promises.rename(`${dir}/${oldFileName}`, `${dir}/${fileName}`);
     }
-    await fs.promises.writeFile(
-      `${dir}/${fileName}`,
-      JSON.stringify(config, null, 4),
-    );
+    const content = JSON.stringify(config, null, 4);
+    if (fileTime === undefined) {
+      await fs.promises.writeFile(`${dir}/${fileName}`, content);
+    } else {
+      await writeFileWithTime(dir, fileName, content, fileTime);
+    }
     console.log("Saved!");
   } catch (err) {
     console.log("Error:", err);
+    throw err;
+  }
+}
+
+// Writes the file with the given modified time (milliseconds since the
+// epoch). The content and the time go to a hidden temporary file first, which
+// is then moved into place, so the folder watcher never sees the file with
+// the time of the write.
+async function writeFileWithTime(
+  dir: string,
+  fileName: string,
+  content: string,
+  time: number,
+) {
+  const target = `${dir}/${fileName}`;
+  const temporary = `${dir}/.${fileName}.${process.pid}.tmp`;
+  try {
+    await fs.promises.writeFile(temporary, content);
+    const seconds = time / 1000;
+    await fs.promises.utimes(temporary, seconds, seconds);
+    await fs.promises.rename(temporary, target);
+  } catch (err) {
+    await fs.promises.rm(temporary, { force: true });
     throw err;
   }
 }
