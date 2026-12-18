@@ -127,6 +127,11 @@ export async function loadConfigsFromDirectory(configPath, rootDirectory) {
           let obj = JSON.parse(data);
           if (obj.configType) {
             obj.fileName = file;
+            // The time fields are never taken from a file's content: an older
+            // editor may have written setFileModifiedAt into the file, and a
+            // config sent back with it would be dated to that time.
+            delete obj.setFileModifiedAt;
+            delete obj.fileModifiedAt;
             // The file's own modified time, in milliseconds since the epoch.
             // Profile Cloud compares it with the cloud copy's time to decide
             // whether to upload the file.
@@ -198,21 +203,29 @@ export async function saveConfig(configPath, rootDirectory, config) {
   }
   config.fileName = fileName;
 
+  const renamed = oldFileName && oldFileName !== fileName;
   try {
-    if (oldFileName && oldFileName !== fileName) {
-      // Renaming an existing file: move it in one atomic step so the old
-      // and new paths are never simultaneously on disk, then write the
-      // updated content. Writing a new file and deleting the old one left
-      // a window where a concurrent directory scan (e.g. several renames
-      // saving in parallel) could see, then fail to read, a file that only
-      // existed for an instant.
-      await fs.promises.rename(`${dir}/${oldFileName}`, `${dir}/${fileName}`);
-    }
     const content = JSON.stringify(config, null, 4);
     if (fileTime === undefined) {
+      if (renamed) {
+        // Renaming an existing file: move it in one atomic step so the old
+        // and new paths are never simultaneously on disk, then write the
+        // updated content. Writing a new file and deleting the old one left
+        // a window where a concurrent directory scan (e.g. several renames
+        // saving in parallel) could see, then fail to read, a file that only
+        // existed for an instant.
+        await fs.promises.rename(`${dir}/${oldFileName}`, `${dir}/${fileName}`);
+      }
       await fs.promises.writeFile(`${dir}/${fileName}`, content);
     } else {
+      // The cloud version goes straight to the new name, and only then is
+      // the old name removed. Moving the old file first would list its old
+      // content and old time under the new name for a moment, and backup
+      // could upload that content just before the cloud version lands.
       await writeFileWithTime(dir, fileName, content, fileTime);
+      if (renamed) {
+        await fs.promises.rm(`${dir}/${oldFileName}`, { force: true });
+      }
     }
     console.log("Saved!");
   } catch (err) {
@@ -235,7 +248,10 @@ async function writeFileWithTime(
   const temporary = `${dir}/.${fileName}.${process.pid}.tmp`;
   try {
     await fs.promises.writeFile(temporary, content);
-    const seconds = time / 1000;
+    // Half a millisecond more: the time in seconds is not exact as a
+    // double and is cut down to whole microseconds when set, so without it
+    // the file often reads back 1 ms before the time asked for.
+    const seconds = (time + 0.5) / 1000;
     await fs.promises.utimes(temporary, seconds, seconds);
     await fs.promises.rename(temporary, target);
   } catch (err) {
