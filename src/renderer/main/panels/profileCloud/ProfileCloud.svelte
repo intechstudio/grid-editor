@@ -45,6 +45,9 @@
 
   const configuration = window.ctxProcess.configuration();
 
+  // The web editor has no folder of configs: Profile Cloud is cloud-only there.
+  const fileAccess = import.meta.env.VITE_BUILD_TARGET !== "web";
+
   $: profileCloudIsMounted && sendAuthEventToProfileCloud($authStore);
 
   $: sendConfigLinkToProfileCloud($configLinkStore);
@@ -103,13 +106,15 @@
   let selectedModuleType = undefined;
   let selectedControlElementType = undefined;
 
-  function channelMessageWrapper(event, func) {
+  // replyFields are sent next to `data` in a successful answer, so an older
+  // Profile Cloud that reads only `data` is not affected by them.
+  function channelMessageWrapper(event, func, replyFields = {}) {
     const channel = event.ports[0];
     if (channel) {
       channel.onmessage = (event) =>
         func(event)
           .then((res) => {
-            channel.postMessage({ ok: true, data: res });
+            channel.postMessage({ ok: true, data: res, ...replyFields });
           })
           .catch((err) => {
             channel.postMessage({ ok: false, data: err });
@@ -373,6 +378,20 @@
     return configuration.EDITOR_VERSION;
   }
 
+  // The local half of Refresh: read the folder again and send the list as a
+  // localConfigs message before answering.
+  async function handleRefreshLocalConfigs() {
+    if (!fileAccess) {
+      throw "This editor has no folder of configs.";
+    }
+    const path = $appSettings.persistent.profileFolder;
+    const configs = await window.electron.configs.loadConfigsFromDirectory(
+      path,
+      "configs",
+    );
+    sendLocalConfigs(configs);
+  }
+
   async function handleImportConfig(event) {
     const path = $appSettings.persistent.profileFolder;
     const config = event.data;
@@ -395,7 +414,12 @@
     if (event.ports && event.ports.length) {
       switch (event.data) {
         case "profileCloudMounted":
-          channelMessageWrapper(event, handleProfileCloudMounted);
+          channelMessageWrapper(event, handleProfileCloudMounted, {
+            fileAccess,
+          });
+          break;
+        case "refreshLocalConfigs":
+          channelMessageWrapper(event, handleRefreshLocalConfigs);
           break;
         case "configImportCommunication":
           channelMessageWrapper(event, handleImportConfig);
