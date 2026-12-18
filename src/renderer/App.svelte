@@ -363,9 +363,14 @@
   //Disable Context Menu
   onMount(async () => {
     document.addEventListener("contextmenu", preventContextMenuEvent);
-    // Test-only seam: let the (web build) e2e suite reset transient UI state —
+    // Test-only seam: let the e2e suites reset transient UI state —
     // notification toasts that otherwise linger ~5s and bleed across tests.
-    if (import.meta.env.VITE_BUILD_TARGET === "web") {
+    // Always on in the web build; in the desktop build only when the editor
+    // is started with --grid-test-hooks.
+    if (
+      import.meta.env.VITE_BUILD_TARGET === "web" ||
+      window.ctxProcess.configuration().TEST_HOOKS
+    ) {
       (window as any).__gridTest = {
         ...(window as any).__gridTest,
         resetLogStream: () => logStreamStore.reset(),

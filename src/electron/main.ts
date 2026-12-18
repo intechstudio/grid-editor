@@ -85,6 +85,9 @@ function setupRendererLogTransport() {
 
 configuration.EDITOR_VERSION = app.getVersion();
 configuration.EDITOR_NAME = app.getName();
+// Set by the end-to-end suite when it launches the editor: turns on the test
+// hook window.__gridTest in the desktop build.
+configuration.TEST_HOOKS = process.argv.includes("--grid-test-hooks");
 
 log.info(
   "NAME: ",
