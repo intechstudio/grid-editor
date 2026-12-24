@@ -45,7 +45,7 @@
     "@intechstudio/profile-cloud-webcomponent": "1.20261124.1343",
     "@tailwindcss/postcss": "^4.3.3",
     "adm-zip": "^0.6.1",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "cheerio": "^1.0.0",
     "chokidar": "^3.5.3",
     "discord.js": "^13.6.0",
