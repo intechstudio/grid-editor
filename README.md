@@ -108,7 +108,7 @@ Targets are defined in `wrangler.jsonc`, the workflows in `.github/workflows/clo
 - handy firebase commands: `firebase logout`, `firebase login`, `firebase projects:list`, `firebase use THE-PROJECT-NAME`
 - the Grid Editor signs in through the identity provider over plain OIDC with `oauth4webapi` (`AUTH_ISSUER_*` and `AUTH_CLIENT_ID` in `configuration.json`), the loaded Profile Cloud build picks the environment. Desktop sign-in opens the system browser and returns through a loopback redirect on `127.0.0.1`, so the browser tab ends on a "signed in" page; the web build returns to `/auth/callback` on its own origin
 - profile-cloud-dev is the profile cloud firebase project used by the Profile Cloud
-- when firestore security settings are changed, they shouls be either emulated locally or pushed to the appropiate project environment
+- when firestore security settings are changed, they should be either emulated locally or pushed to the appropriate project environment
 - passing auth is through `oidc`
 - sign-in follows the `PUBLIC_APP_ENV` of the loaded Profile Cloud build, and only local and PR preview builds are `development`. The web build keeps no settings across the sign-in redirect, so point it at such a build with `VITE_PROFILE_CLOUD_URL`
 - the development issuer is the local identity provider from `intechstudio/auth`. Point a dev build at another one, such as a tunnel, with `VITE_AUTH_ISSUER_DEV` in the form `https://host/realms/intechstudio`, with no trailing slash. It is read at build time, the `configuration.json` value stays the default
